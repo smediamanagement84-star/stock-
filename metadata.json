@@ -1,0 +1,6 @@
+{
+  "name": "StockBook",
+  "description": "Simple live dealership inventory and stock management for items, unit pricing, orders, automatic stock-out updates, and returns.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

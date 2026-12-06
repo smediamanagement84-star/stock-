@@ -1,0 +1,312 @@
+{
+  "entities": {
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "A product or stock unit tracked in the dealership inventory with available quantity and unit price.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the inventory item."
+        },
+        "sku": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional SKU or stock code."
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Measurement unit label such as pcs, box, set, or unit."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Current available stock quantity (integer >= 0)."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Price per single unit (>= 0)."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the ledger owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the item was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the item was last modified."
+        }
+      },
+      "required": [
+        "name",
+        "sku",
+        "unit",
+        "quantity",
+        "unitPrice",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockOrder": {
+      "title": "StockOrder",
+      "description": "A replenishment order placed for an inventory item, transitioning from pending to received.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the referenced InventoryItem."
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Snapshot name of the ordered item."
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Measurement unit label."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Ordered unit quantity (integer > 0)."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Price per unit for the order (>= 0)."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total value of the order (>= 0)."
+        },
+        "supplier": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional supplier or vendor name."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Optional order note."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "received"],
+          "description": "Current fulfillment status of the order."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the ledger owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was logged."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was last updated."
+        },
+        "receivedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was marked received."
+        }
+      },
+      "required": [
+        "itemId",
+        "itemName",
+        "unit",
+        "quantity",
+        "unitPrice",
+        "totalAmount",
+        "supplier",
+        "note",
+        "status",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockOut": {
+      "title": "StockOut",
+      "description": "A record of stock leaving inventory (sold or dispatched), atomically deducted from InventoryItem.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the referenced InventoryItem."
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Snapshot name of the dispatched item."
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Measurement unit label."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Dispatched unit quantity (integer > 0)."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Price per unit at dispatch (>= 0)."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total dispatch value (>= 0)."
+        },
+        "party": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional customer or buyer name."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Optional dispatch note."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the ledger owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when stock went out."
+        }
+      },
+      "required": [
+        "itemId",
+        "itemName",
+        "unit",
+        "quantity",
+        "unitPrice",
+        "totalAmount",
+        "party",
+        "note",
+        "ownerId",
+        "createdAt"
+      ]
+    },
+    "StockReturn": {
+      "title": "StockReturn",
+      "description": "A record of returned goods, either restocked back into inventory or logged as damaged.",
+      "type": "object",
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the referenced InventoryItem."
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Snapshot name of the returned item."
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Measurement unit label."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Returned unit quantity (integer > 0)."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Price per unit at return (>= 0)."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total return value (>= 0)."
+        },
+        "party": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional customer or party returning the item."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Optional return reason."
+        },
+        "restocked": {
+          "type": "boolean",
+          "description": "True if returned units were added back into sellable inventory."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the ledger owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the return was logged."
+        }
+      },
+      "required": [
+        "itemId",
+        "itemName",
+        "unit",
+        "quantity",
+        "unitPrice",
+        "totalAmount",
+        "party",
+        "reason",
+        "restocked",
+        "ownerId",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Dealership inventory items owned by the authenticated user."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/StockOrder" },
+      "description": "Stock replenishment orders linked to inventory items."
+    },
+    "/stock_outs/{outId}": {
+      "schema": { "$ref": "#/entities/StockOut" },
+      "description": "Outgoing stock dispatch/sale logs that atomically deduct inventory quantity."
+    },
+    "/returns/{returnId}": {
+      "schema": { "$ref": "#/entities/StockReturn" },
+      "description": "Returned stock records with optional atomic restocking back into inventory."
+    }
+  }
+}

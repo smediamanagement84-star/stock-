@@ -1,0 +1,223 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Shared Hardened Primitives ──────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function ownsItem(itemId) {
+      return exists(/databases/$(database)/documents/inventory/$(itemId))
+        && get(/databases/$(database)/documents/inventory/$(itemId)).data.ownerId == request.auth.uid;
+    }
+
+    // ── Validation Blueprints (synchronized with firebase-blueprint.json) ───
+    function isValidInventoryItem(data) {
+      return data.keys().hasAll(['name', 'sku', 'unit', 'quantity', 'unitPrice', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'sku', 'unit', 'quantity', 'unitPrice', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.sku is string && data.sku.size() <= 40
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.quantity is int && data.quantity >= 0 && data.quantity <= 10000000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockOrder(data) {
+      return data.keys().hasAll(['itemId', 'itemName', 'unit', 'quantity', 'unitPrice', 'totalAmount', 'supplier', 'note', 'status', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['itemId', 'itemName', 'unit', 'quantity', 'unitPrice', 'totalAmount', 'supplier', 'note', 'status', 'ownerId', 'createdAt', 'updatedAt', 'receivedAt'])
+        && isValidId(data.itemId)
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 100
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.quantity is int && data.quantity > 0 && data.quantity <= 10000000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000000000
+        && data.supplier is string && data.supplier.size() <= 100
+        && data.note is string && data.note.size() <= 250
+        && (
+          (data.status == 'pending' && !('receivedAt' in data)) ||
+          (data.status == 'received' && 'receivedAt' in data && data.receivedAt is timestamp)
+        )
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockOut(data) {
+      return data.keys().hasAll(['itemId', 'itemName', 'unit', 'quantity', 'unitPrice', 'totalAmount', 'party', 'note', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['itemId', 'itemName', 'unit', 'quantity', 'unitPrice', 'totalAmount', 'party', 'note', 'ownerId', 'createdAt'])
+        && isValidId(data.itemId)
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 100
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.quantity is int && data.quantity > 0 && data.quantity <= 10000000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000000000
+        && data.party is string && data.party.size() <= 100
+        && data.note is string && data.note.size() <= 250
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStockReturn(data) {
+      return data.keys().hasAll(['itemId', 'itemName', 'unit', 'quantity', 'unitPrice', 'totalAmount', 'party', 'reason', 'restocked', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['itemId', 'itemName', 'unit', 'quantity', 'unitPrice', 'totalAmount', 'party', 'reason', 'restocked', 'ownerId', 'createdAt'])
+        && isValidId(data.itemId)
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 100
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 20
+        && data.quantity is int && data.quantity > 0 && data.quantity <= 10000000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 10000000000000
+        && data.party is string && data.party.size() <= 100
+        && data.reason is string && data.reason.size() <= 250
+        && data.restocked is bool
+        && isValidId(data.ownerId) && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // ── /inventory/{itemId} ─────────────────────────────────────────────────
+    match /inventory/{itemId} {
+      allow get: if isSignedIn()
+        && isValidId(itemId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(itemId)
+        && isValidInventoryItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(itemId)
+        && isValidInventoryItem(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Adjust quantity atomically during stock movement
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']) ||
+          // Action: Edit item details and pricing
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sku', 'unit', 'quantity', 'unitPrice', 'updatedAt'])
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(itemId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ── /orders/{orderId} ───────────────────────────────────────────────────
+    match /orders/{orderId} {
+      allow get: if isSignedIn()
+        && isValidId(orderId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(orderId)
+        && isValidStockOrder(incoming())
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsItem(incoming().itemId);
+
+      allow update: if isSignedIn()
+        && isValidId(orderId)
+        && isValidStockOrder(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status == 'pending'
+        && incoming().ownerId == existing().ownerId
+        && incoming().itemId == existing().itemId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Mark pending order as received and atomically increment inventory
+          incoming().status == 'received'
+          && incoming().receivedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'receivedAt', 'updatedAt'])
+          && ownsItem(existing().itemId)
+          && getAfter(/databases/$(database)/documents/inventory/$(existing().itemId)).data.quantity
+             == get(/databases/$(database)/documents/inventory/$(existing().itemId)).data.quantity + existing().quantity
+        );
+
+      allow delete: if isSignedIn()
+        && isValidId(orderId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ── /stock_outs/{outId} ─────────────────────────────────────────────────
+    match /stock_outs/{outId} {
+      allow get: if isSignedIn()
+        && isValidId(outId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(outId)
+        && isValidStockOut(incoming())
+        && incoming().createdAt == request.time
+        && ownsItem(incoming().itemId)
+        && getAfter(/databases/$(database)/documents/inventory/$(incoming().itemId)).data.quantity
+           == get(/databases/$(database)/documents/inventory/$(incoming().itemId)).data.quantity - incoming().quantity;
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidId(outId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // ── /returns/{returnId} ─────────────────────────────────────────────────
+    match /returns/{returnId} {
+      allow get: if isSignedIn()
+        && isValidId(returnId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(returnId)
+        && isValidStockReturn(incoming())
+        && incoming().createdAt == request.time
+        && ownsItem(incoming().itemId)
+        && (
+          incoming().restocked == false ||
+          getAfter(/databases/$(database)/documents/inventory/$(incoming().itemId)).data.quantity
+            == get(/databases/$(database)/documents/inventory/$(incoming().itemId)).data.quantity + incoming().quantity
+        );
+
+      allow update: if false;
+
+      allow delete: if isSignedIn()
+        && isValidId(returnId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
